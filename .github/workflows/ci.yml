@@ -2,7 +2,7 @@ name: CI
 
 # The check a pull request can show before it is merged. The steps mirror the
 # Makefile entry points one to one: formatting, vet and the shell's syntax check,
-# then the unit and acceptance suites, then the build entry that writes the
+# then the unit tests, the acceptance cases and the build entry that writes the
 # installable artifact.
 
 on:
@@ -38,8 +38,11 @@ jobs:
       - name: Format, vet and shell syntax
         run: make lint
 
-      - name: Unit and acceptance tests
+      - name: Unit tests
         run: make test
+
+      - name: Acceptance cases
+        run: make acceptance
 
       - name: Build the extension package
         run: make package
