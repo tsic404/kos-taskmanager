@@ -17,27 +17,34 @@ func main() {
 	out := flag.String("output", "dist", "directory the artifact is written to")
 	flag.Parse()
 
-	pkg, archive, err := artifact.Build(artifact.Options{Root: *root})
-	if err != nil {
+	if path, digest, err := run(*root, *out); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	} else {
+		fmt.Printf("%s\n%s\n", path, digest)
 	}
-	if err := os.MkdirAll(*out, 0o755); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+}
+
+// run builds the package and writes the artifact and its digest sidecar under
+// out. It returns the artifact path and digest rather than exiting, so a test
+// can drive the same path the command runs.
+func run(root, out string) (string, string, error) {
+	pkg, archive, err := artifact.Build(artifact.Options{Root: root})
+	if err != nil {
+		return "", "", err
+	}
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return "", "", err
 	}
 
 	name := fmt.Sprintf("%s-%s.tar.gz", app.Identifier, app.Version)
-	archivePath := filepath.Join(*out, name)
+	archivePath := filepath.Join(out, name)
 	if err := os.WriteFile(archivePath, archive, 0o644); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return "", "", err
 	}
 	digestPath := archivePath + ".digest"
 	if err := os.WriteFile(digestPath, []byte(pkg.Digest+"\n"), 0o644); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return "", "", err
 	}
-
-	fmt.Printf("%s\n%s\n", archivePath, pkg.Digest)
+	return archivePath, string(pkg.Digest), nil
 }

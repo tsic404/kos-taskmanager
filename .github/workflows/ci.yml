@@ -2,8 +2,9 @@ name: CI
 
 # The check a pull request can show before it is merged. The steps mirror the
 # Makefile entry points one to one: formatting, vet and the shell's syntax check,
-# then the unit tests, the acceptance cases and the build entry that writes the
-# installable artifact.
+# then the unit suites with coverage on, gated at the 80% statement threshold,
+# then the acceptance integration suite the gate no longer executes, and the
+# build entry that writes the installable artifact.
 
 on:
   pull_request:
@@ -38,11 +39,14 @@ jobs:
       - name: Format, vet and shell syntax
         run: make lint
 
-      - name: Unit tests
-        run: make test
+      - name: Tests with coverage gate
+        run: make coverage
+        # keep 80 in step with COVERAGE_MIN in the Makefile
+        env:
+          COVERAGE_MIN: "80"
 
-      - name: Acceptance cases
-        run: make acceptance
+      - name: Acceptance integration suite
+        run: make integration
 
       - name: Build the extension package
         run: make package

@@ -65,16 +65,51 @@ KOS 系统应用项目：运行视图 — 概览、应用、应用详情与运�
 
 日志不落页面投影：日志行按应用在读取时从 `GET /api/v1/logs/{namespace}/{name}` 读出，时间窗与行数由控制面限制，超限保留最新行并标出截断位置，不保存、不提供全量下载；来源不可达时给出原因而不是空结果，看不到该应用的身份得到与对象不存在相同的拒绝（`KOSD-C-64`、`KOSD-C-59`）。停用或卸载组件后，详情页与窗口入口一起消失，其他组件的页面不受影响（`KOSD-AC-54`）。
 
+## 迁移映射与待跟踪项
+
+覆盖率门禁由 `make coverage` 判定，它只统计单测，并按原始计数逐文件打印分子与分母。新增的测试按承载的实际行为命名，用 `文件::测试名` 标识；目录名（如 `TASK-TC-*`、`KOSD-TC-*`）只是迁移来源，不替代测试名。设计编号保留在测试体内的注释与下表的追溯列中。
+
+### 单测与集成分开统计（口径）
+
+- Go 语句覆盖率：`make coverage` 的 Go 段只跑 `./app ./internal/... ./cmd/package`（纯单测，用动态假客户端 `dynamicfake`，不起集群、不发 HTTP），判定与打印都用原始语句计数。集成/验收用例在 `./tests/...`，由 `make test` 与 `make acceptance` 单独执行，**不计入覆盖率分母**。这样「单测覆盖率」与「含集成的总体覆盖率」不再混为一个数字。
+- Node 行覆盖率：只统计窗口运行时加载的生产资产，分母由覆盖率检查器**递归遍历** `assets/` 得到（与打包枚举同一集合，不是写死的清单），测试源码与 fixture 排除在外；新增 `.js` 资产会进入分母，若测试运行从未加载它则直接失败，不会静默漏出分母。
+
+### 新增/迁移测试与设计判据的对应
+
+| 设计判据 | 覆盖该判据的测试（`文件::测试名`） |
+|---|---|
+| `KOSD-AC-54`（扩展停用后页面与入口消失、对象与数据仍在，重新启用恢复） | `tests/acceptance/TASK-TC-12/detail-page.test.js::disabling the component withdraws the detail page and its entry while another surface stays`、`tests/acceptance/KOSD-TC-110/tc110_test.go::TestKOSDTC110DisableWithdrawsTheApplicationAndEnableRestoresIt`、`tests/acceptance/KOSD-TC-110/tc110_test.go::TestKOSDTC110ThePackageOwnsNothingADisableCouldStop`；Go 纯单测：`app/page_readers_test.go::TestVisibleApplications__hidesObjectsTheRuleCannotSee` |
+| `KOSD-AC-72`（系统应用作为扩展可单独装载/卸载；filemanager 对未授权卷与他人卷的访问被拒绝） | 本仓装卸证据（既有用例，保留）：`tests/acceptance/KOSD-TC-155/tc155_test.go::TestKOSDTC155InstallUninstallReinstall` 覆盖系统应用扩展的单装/卸载/重装；**这不等于** `kosd`/`kos-filemanager` 的跨包装卸或授权卷边界验收（filemanager 对未授权卷与他人卷的访问被拒绝），那部分归 `kosd/verification/extensions.md`（`KOSD-TC-155/156/157 → KOSD-AC-72`），本包不重复实现，也不在本 PR 临时发明契约。上表把 Pod 身份/不可见目标错误归到本判据，已更正为 `TASK-AC-3`/`TASK-AC-4`。 |
+| `TASK-AC-1`（概览页每项带来源类型与来源、只读、聚合项按 `KOSD-C-53` 判定；`TASK-TC-1/2`） | 集成验收（既有用例，保留）：`tests/acceptance/TASK-TC-1/overview-page.test.js`、`tests/acceptance/TASK-TC-1/tc1_test.go`、`tests/acceptance/TASK-TC-2/overview-readonly.test.js`、`tests/acceptance/TASK-TC-2/tc2_test.go`。本轮未改写为纯单测，故无 `文件::测试名` 形式的纯单测条目。 |
+| `TASK-AC-2`（应用页动作入口按角色与所有权出现、无写权限被拒、重装/卸载投影；`TASK-TC-3/4/5/6/13`） | 集成验收（既有用例，保留）：`tests/acceptance/TASK-TC-3/`、`TASK-TC-4/`、`TASK-TC-5/`、`TASK-TC-6/`、`TASK-TC-13/` 目录下的 `*_test.go` 与 `*.test.js`。Go 纯单测（本轮新增的动作路由与状态门禁）：`app/page_readers_test.go::TestValueRoutesEveryDeclaredItem__sendsEachDeclaredIdToItsOwnHandler`、`app/reading_rules_test.go::TestActionable__followsApplicationState`。 |
+| `TASK-AC-3` / `KOSD-C-59`（Pod 删除入口只对可写身份出现；Guest 与不可见应用拿不到目标） | Go 纯单测：`app/page_readers_test.go::TestPodDeleteItem__offersNoTargetForGuest`、`app/page_readers_test.go::TestPodDeleteItem__offersOwnedApplicationToMember`、`app/reading_rules_test.go::TestPodDeletable__refusesStoppedAndUninstallingApplication` |
+| `TASK-AC-4` / `KOSD-C-59`（看不到该应用的身份连详情页与入口都看不到，不泄露他人事实） | `tests/acceptance/TASK-TC-12/detail-page.test.js::an identity that cannot see the addressed application gets neither the page nor its entry`、`tests/acceptance/TASK-TC-14/log-round-trip.test.js::an identity without the application's row reads none of its detail`；Go 纯单测：`app/page_readers_test.go::TestDetailIngressItem__keepsForeignEndpointOffRow`、`app/reading_rules_test.go::TestDetailIngressOf__carriesOwnFacts` |
+| `TASK-AC-5`（从可见应用定位 Pod 日志；`TASK-TC-7`） | 集成验收（既有用例，保留）：`tests/acceptance/TASK-TC-7/tc7_test.go::TestTASKTC7ThePerPodLogReadCoversOnlyThatPodsContainers`、`tests/acceptance/TASK-TC-7/pods-page.test.js::the window reads only the addressed application's Pod projection`。Go 纯单测：`app/page_readers_test.go::TestPodLogsItem__statesReadAtReadTimeRule`。 |
+| `TASK-AC-6` / `KOSD-C-76`（Pod 实际运行身份：显式账号 vs 默认、未知不默认补、无权不出现凭据） | 本轮纯单测只覆盖 Pod 投影与删除入口的权限/状态判据（见 `TASK-AC-3` 行）；**身份三段仍待补**，见下方「未覆盖」段。 |
+
+### 本轮迁移未覆盖、需另行跟踪的设计项
+
+- **`TASK-TC-6` 卸载的预检/取消/确认契约（`KOSD-C-122`）**：现有测试只覆盖直接 `DELETE`（`If-Match` 前置条件）与预置「卸载中」状态（`tests/acceptance/TASK-TC-6/applications-entries.test.js::the uninstall entry deletes behind If-Match and keeps the row visible`），未覆盖预检、取消无副作用与确认三段。跟踪条目引 `KOSD-C-122` 与 `kos-taskmanager/03-acceptance.md#task-tc-6`。
+- **`TASK-TC-15`（P1，`TASK-AC-6`）的实际身份三段**：`tests/acceptance/TASK-TC-14/log-round-trip.test.js` 与 `tests/acceptance/TASK-TC-12/detail-page.test.js` 只断言页面、Pod 行或读取入口对无权身份不可见；**这不证明**实际运行账号、命名空间或凭据层面的拒绝。「未知时不默认补为 `default`」与「显式指定账号 vs 实际默认账号」两段仍待补。跟踪条目引 `TASK-AC-6` 与 `TASK-TC-15`，记 P1，不降级。
+- **`KOSD-AC-72` 系统应用装载与授权卷边界**：属 `kosd`/`kos-filemanager`，`kosd/verification/extensions.md` 已把 `KOSD-TC-155/156/157 → KOSD-AC-72` 归到该处；本包不重复实现，也不在本 PR 临时发明契约。
+
+### 验收入口清理（`tests/acceptance/` 路径数）
+
+本分支未删除任何受跟踪的 `*.sh` 旧入口。`tests/acceptance/` 下受跟踪路径由合并基 `5944b988` 的 **44** 个变为 **45** 个：仅新增 `tests/acceptance/TASK-TC-1/pending-requested_test.go`，无删除（`git ls-tree -r --name-only <sha> -- tests/acceptance/ | wc -l`）。`make acceptance` 与 README 的引用保留；`tests/acceptance/` 里的集成用例仍有价值，纳入 `make test`，不并入覆盖率分母。
+
 ## 构建与运行
 
 ```sh
 make lint        # gofmt 检查、go vet、ES 模块语法检查
 make test        # Go 单元与验收用例，以及 Node 页面壳用例
+make coverage    # 只对单测重跑并计覆盖率：Go 生产语句覆盖率与 Node 页面资产行覆盖率低于 80% 时失败
+make integration # 单独跑 tests/acceptance/ 的验收用例（覆盖率门禁不再执行它们，此处补上）
 make acceptance  # 只跑 tests/acceptance/，-v
-make package     # 产出 dist/ 下的包与摘要
 ```
 
 本地查看页面壳：把仓库根目录用静态文件服务打开 `assets/index.html`。未带控制台来源时窗口按独立预览运行，只渲染页壳与路由，不读取任何数据。
+
+`make coverage` 是 CI 里的覆盖率检查（Build and test job 的一步），只统计单测：Go 只跑本仓库的单测包（`./app ./internal/... ./cmd/package`，用例里的集成用例不计入），Node 只统计窗口加载的生产资产、并把测试用例排除在分母之外。它按原始计数判定并逐文件打印分子与分母，Node 的分母由检查器递归遍历 `assets/` 得到，若某个生产资产在测试运行中从未被加载则直接失败。验收用例由 `make integration` 单独执行，不计入覆盖率。它是 CI 检查，不是 GitHub 的必需状态检查（`required_status_checks` 未配置）；分支合并门禁以仓库设置为准。
 
 ## 依赖
 
