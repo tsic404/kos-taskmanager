@@ -1,9 +1,10 @@
 name: CI
 
 # The check a pull request can show before it is merged. The steps mirror the
-# Makefile entry points one to one: formatting, vet and the shell's syntax check,
-# then the unit tests, the acceptance cases and the build entry that writes the
-# installable artifact.
+# Makefile entry points one to one: formatting, vet and the shell's syntax
+# check, then the unit suites with the coverage gate, the cross-component
+# integration suite the gate does not count, and the build entry that writes
+# the installable artifact.
 
 on:
   pull_request:
@@ -38,11 +39,22 @@ jobs:
       - name: Format, vet and shell syntax
         run: make lint
 
-      - name: Unit tests
-        run: make test
+      - name: Unit tests with the coverage gate
+        run: make coverage
+        # keep 80 in step with COVERAGE_MIN in the Makefile
+        env:
+          COVERAGE_MIN: "80"
 
-      - name: Acceptance cases
-        run: make acceptance
+      - name: Cross-component integration suite
+        run: make integration
+
+      - name: Upload the coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: build/coverage
+          if-no-files-found: warn
 
       - name: Build the extension package
         run: make package
