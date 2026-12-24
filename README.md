@@ -25,7 +25,7 @@ KOS 系统应用：运行视图。面向在 KOS 桌面查看运行状态并执�
 - 打包与自测：Go（模块语言版本见 `go.mod`）、Node、`make`。
 - 装载与查看页面：可用的 KOS 集群（kosd 控制面与桌面）、可登录账号；概览的集群事实只需节点，应用与 Pod 页需要可见的运行应用，日志来源要可达。
 - 窗口入口 origin 由部署映射到本包资产；仓库内出现的 `https://taskmanager.apps.kos.tsic.top` 是部署映射示例，不是本仓发布的公开服务。
-- 本仓不发布制品；包由下面的命令在本机构建。
+- 包由下面的命令在本机构建；合入 `main` 或推送 `v*` 标签后，CI 的 `publish` 作业把同一包与 `.digest` 发布到 `ghcr.io/tsic404/kos-taskmanager`（标签 `main`、`sha-<提交短码>` 或标签名），可用 `oras pull ghcr.io/tsic404/kos-taskmanager:<tag>` 取回。
 
 ## 打包（本机实测）
 
